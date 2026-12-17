@@ -597,6 +597,24 @@ def _pattern_tile(color, tile_rows, pattern_scale=1):
     return rgba_tile
 
 
+def _compound_path(polygons):
+    """One matplotlib path of all polygons of a layer, every polygon in the same direction (counterclockwise).
+
+    matplotlib fills by winding number: shapes of opposite direction, e.g. one from a mirrored cell, would cancel
+    where they overlap and show a hole that the layout doesn't have."""
+    import numpy as np
+    from matplotlib.path import Path
+
+    paths = []
+    for points in polygons:
+        points = np.asarray(points)
+        x, y = (points - points[0]).T     # relative to the first point: exact also far from the origin
+        if x @ np.roll(y, -1) - y @ np.roll(x, -1) < 0:
+            points = points[::-1]
+        paths.append(Path(points))
+    return Path.make_compound_path(*paths)
+
+
 def _pattern_image(ax, rgba_tile, compound_path, x0, y0, out_w, out_h, px_per_um):
     """The pattern, one tile pixel per output pixel, as an image of out_w x out_h pixels from (x0, y0) up,
     clipped to the layer's shapes."""
@@ -648,7 +666,6 @@ def render_screenshot(cell, output_path, background="#000000", width_px=None, la
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.path import Path
     from matplotlib.patches import PathPatch
 
     polygons_by_spec, ((x0, y0), (x1, y1)) = _polygons_and_box(cell)
@@ -674,7 +691,7 @@ def render_screenshot(cell, output_path, background="#000000", width_px=None, la
         if layer_colors is None and key[1] in HIDDEN_DATATYPES:
             continue
         color, kind, tile_rows = _layer_style(key, layer_colors)
-        compound_path = Path.make_compound_path(*(Path(p) for p in polygons_by_spec[key]))
+        compound_path = _compound_path(polygons_by_spec[key])
         linewidth = OUTLINE_LINEWIDTH * pattern_scale
 
         if kind == "outline":
@@ -766,7 +783,6 @@ class LayoutWindow:
 
     def __init__(self, cell, background="#000000", title=None):
         import matplotlib.pyplot as plt
-        from matplotlib.path import Path
         from matplotlib.patches import PathPatch
         from matplotlib.widgets import CheckButtons
 
@@ -799,7 +815,7 @@ class LayoutWindow:
             entry = {"color": color, "artists": [], "path": None, "tile": None, "image": None,
                      "visible": key[1] not in HIDDEN_DATATYPES}
             if key in polygons_by_spec:
-                path = Path.make_compound_path(*(Path(p) for p in polygons_by_spec[key]))
+                path = _compound_path(polygons_by_spec[key])
                 width = OUTLINE_LINEWIDTH * (2 if kind == "helper" else 1)
                 entry["artists"].append(ax.add_patch(PathPatch(path, facecolor="none", edgecolor=color,
                                                                linewidth=width)))
