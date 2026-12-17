@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 import matplotlib
+import matplotlib.image
 
 matplotlib.use("Agg")
 import gdstk  # noqa: E402
@@ -80,6 +81,27 @@ def test_window_layers_and_pattern_redraw():
     assert not any(a.get_visible() for a in metal1["artists"])
     window.checks.set_active(index)
     assert metal1["visible"] is True and metal1["image"] is not None
+
+
+def test_overlap_with_mirrored_cell_is_filled(tmp_path):
+    """Mirroring reverses a polygon's direction; its overlap with other shapes must not look like a hole."""
+    lib = gdstk.Library()
+    box = lib.new_cell("box").add(gdstk.rectangle((0, 0), (20, 10), layer=134))
+    top = lib.new_cell("top")
+    top.add(gdstk.Reference(box), gdstk.Reference(box, (30, 0), rotation=np.pi, x_reflection=True))
+
+    png = tmp_path / "overlap.png"
+    gds_viewer.render_screenshot(top, str(png), width_px=600, fill_alpha=1.0)
+    image = matplotlib.image.imread(str(png))[..., :3]
+    height, width = image.shape[:2]
+    for x in (5, 15, 25):                                        # left box, overlap, mirrored box
+        patch = image[height // 4:3 * height // 4, int((x - 2) / 30 * width):int((x + 2) / 30 * width)]
+        assert (patch.max(axis=2) > 0.2).all(), f"hole at x = {x} um"
+
+    window = gds_viewer.LayoutWindow(top)
+    path = window.layers[(134, 0)]["path"]
+    areas = [np.sum(p[:, 0] * np.roll(p[:, 1], -1) - p[:, 1] * np.roll(p[:, 0], -1)) for p in path.to_polygons()]
+    assert len(areas) == 2 and all(a > 0 for a in areas)
 
 
 def test_command_line_screenshot_without_gdspy(tmp_path):
