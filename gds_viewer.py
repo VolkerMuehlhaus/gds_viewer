@@ -23,7 +23,7 @@ import argparse
 import sys
 
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 # Hardcoded from sg13g2.lyp (IHP SG13G2 KLayout layer properties): (layer, datatype)
 # -> (fill-color, dither-pattern name). Values are copied verbatim from the .lyp's
